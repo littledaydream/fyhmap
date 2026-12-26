@@ -57,18 +57,18 @@
           <span class="more glance" id="callMore"></span><span class="more less">收起</span>
         </summary>
         <div class="update">
+          <a id="official" target="_blank" rel="noopener">看官方即時叫號</a>
+          <p class="note" id="officialNote"></p>
+          <div id="live" hidden>
+            <div id="liveBox"></div>
+            <p class="note">這是官網的叫號頁，每 2 分鐘自動更新。沒出現的話，<a id="officialTab" target="_blank" rel="noopener">另外開一頁</a>。</p>
+          </div>
           <div class="numbers">
             <div><label for="call">現在叫到</label>
               <span class="stepper"><button type="button" data-call="-1" aria-label="少一號">−</button><input id="call" class="led" inputmode="numeric" maxlength="3" placeholder="–" autocomplete="off"><button type="button" data-call="1" aria-label="多一號">+</button></span></div>
             <div><label for="mineNow">你是</label><input id="mineNow" inputmode="numeric" maxlength="3" placeholder="–" autocomplete="off"></div>
           </div>
           <p class="note" id="callNote"></p>
-          <a id="official" target="_blank" rel="noopener"></a>
-          <p class="note" id="officialNote"></p>
-          <div id="live" hidden>
-            <div id="liveBox"></div>
-            <p class="note">紅字是目前看診號，每 2 分鐘自動更新。沒出現的話，<a id="officialTab" target="_blank" rel="noopener">另外開一頁</a>。</p>
-          </div>
         </div>
       </details>
       <section class="now" aria-live="polite">
@@ -165,6 +165,8 @@
   </aside>
 
   <aside id="recordPage" aria-label="記路線" hidden>
+    <p class="banner" id="savedBar" role="status" hidden><span id="saved"></span><button type="button" id="copy"></button></p>
+    <label class="fields" id="copyBox" for="copyText" hidden>這個瀏覽器不能自動複製。長按下面的字，全選再拷貝。<textarea id="copyText" rows="4" readonly></textarea></label>
     <section class="top">
       <h2 id="recTitle"></h2>
       <p id="recText"></p>
@@ -217,8 +219,6 @@
         <summary>改名或刪除地點</summary>
         <ul id="places"></ul>
       </details>
-      <p class="note" id="saved" role="status"></p>
-      <button type="button" id="copy">複製路線資料</button>
     </section>
   </aside>
 </main>

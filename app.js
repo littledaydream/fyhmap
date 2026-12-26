@@ -6,8 +6,8 @@
 
   let map = merge(ROUTES, load('routes') ?? noMap()), visit = load('visit'), past = load('past') ?? []; // past：前幾步的樣子，按錯可以回去
   let { rec = null, log = [] } = load('record') ?? {};
-  // demo：範例或護理人員試走，不存進手機。live：正在看官方叫號頁。notice：最上面的一句話。
-  let demo = null, editing = false, live = false, notice = '', riding = false, trip = {}, push = () => {};
+  // demo：範例或護理人員試走，不存進手機。notice：最上面的一句話。savedAs：路線存到哪裡了。copied：複製走的那一份。
+  let demo = null, editing = false, savedAs = 'local', copied = null, notice = '', riding = false, trip = {}, push = () => {};
   if (visit && visit.day < dayOf(Date.now())) { save('visit', visit = null); save('past', null); past = []; }
 
   const world = () => demo ?? { map, visit, past };
@@ -31,22 +31,23 @@
   }
 
   function renderCalls(v, now) {
-    const seen = v.call && `${timeOf(v.call.at)} 看的`;
+    const seen = v.call && `${timeOf(v.call.at)} 看的`, made = Boolean(demo && !demo.name);
+    // 攤開的時候直接放官網的叫號頁，它自己每 2 分鐘更新；收起來就拿掉，不在背後一直連官網。在 Claude 裡不能放別的網站，只給連結。
+    const live = !made && !window.claude && $('calls').open && !$('calls').hidden;
     fill('call', v.call?.no);
     fill('mineNow', v.mine);
     put('callNow', String(v.call?.no ?? '–'));
     put('mineShow', String(v.mine ?? '–'));
-    put('callMore', !v.call ? '填叫號' : isStale(v, now) ? '再看一次' : '更新');
+    put('callMore', !v.call ? (made ? '填叫號' : '看叫號') : isStale(v, now) ? '再看一次' : '更新');
     $('callMore').classList.toggle('stale', isStale(v, now));
-    put('callNote', !v.call ? '看診間門口的燈號，或打開官方叫號頁，把號碼填進來。' : isStale(v, now) ? `${seen}，已經 ${minutesSince(v, now)} 分鐘，再看一次。` : `${seen}。`);
+    put('callNote', !v.call ? (live ? '把紅字的目前看診號填進來，就知道前面還有幾位。' : `看診間門口的燈號，${made ? '' : '或打開官方叫號頁，'}把號碼填進來。`) : isStale(v, now) ? `${seen}，已經 ${minutesSince(v, now)} 分鐘，再看一次。` : `${seen}。`);
     $('callNote').classList.toggle('stale', isStale(v, now));
-    const link = progressLink(v.room, v.shift), made = Boolean(demo && !demo.name);
+    const link = progressLink(v.room, v.shift);
     $('official').href = $('officialTab').href = link;
-    put('official', live ? '收起官方叫號' : '看官方即時叫號');
     $('live').hidden = !live;
-    if (live) draw('liveBox', `<iframe src="${esc(link)}" title="官方叫號頁" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>`);
+    draw('liveBox', live ? `<p>官網載入中…</p><iframe src="${esc(link)}" title="官方叫號頁" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>` : '');
     put('officialNote', zoneOf(v.room)?.sure ? `先確認寫的是 ${v.room} 診。這間還沒開診時，它會顯示別間的號碼。` : `選${HOSPITAL.shifts[v.shift].name}和 ${v.room} 診。`);
-    $('official').hidden = made;
+    $('official').hidden = made || !window.claude;
     $('officialNote').hidden = made || !(live || window.claude);
   }
 
@@ -72,7 +73,6 @@
     paint(w.color, w.ink);
     put('dept', `${v.room} 診，${HOSPITAL.shifts[v.shift].name}`);
     $('calls').hidden = !waiting(v, 'visit');
-    if ($('calls').hidden) live = false;
     renderCalls(v, now);
     put('title', w.title);
     put('place', w.place);
@@ -250,13 +250,8 @@
     if (by) setVisit(setCall(v, Math.max(0, (v.call?.no ?? 0) + by), Date.now()));
   });
 
-  // 官方頁直接放進來看，它自己每 2 分鐘更新。在 Claude 裡不能放別的網站，就照一般連結打開。
-  $('official').addEventListener('click', (e) => {
-    if (window.claude) return;
-    e.preventDefault();
-    live = !live;
-    renderVisit();
-  });
+  $('calls').addEventListener('toggle', renderVisit);
+  $('liveBox').addEventListener('load', (e) => e.target.previousElementSibling?.remove(), true); // 官網出來了，把「載入中」拿掉
 
   $('orders').addEventListener('input', startTidy);
   $('orders').addEventListener('submit', (e) => {
@@ -351,7 +346,7 @@
     const missing = WANTED.filter((name) => !has(name));
     if (!rec) {
       put('recTitle', places.length ? '接著記路線' : '走一趟，把路線記下來');
-      put('recText', '在醫院裡實際走一次。每到一個轉彎或地點按兩下：往哪邊走、走到哪裡。之後任兩個地點都會指路。');
+      put('recText', `在醫院裡實際走一次。每到一個轉彎或地點按兩下：往哪邊走、走到哪裡。${places.length ? '' : '第一次先走一段就好，例如大門到 E 區。'}`);
     } else if (rec.ask) {
       const { near, by } = rec.ask, { name, floor } = map.places[near];
       put('recTitle', spaced(`${by ? `往 ${floorName(floor)}的${by}` : name}在哪一邊？`));
@@ -365,6 +360,7 @@
       put('recText', riding ? '選好再出發，到了再按地名。' : `${places.length < 2 ? '面向裡面' : '面向你剛才走的方向'}，接下來往哪邊走？`);
     }
 
+    renderSaved();
     $('recStart').hidden = Boolean(rec);
     $('resumeBox').hidden = !places.length;
     $('example').hidden = places.length > 0;
@@ -387,6 +383,35 @@
     renderTrial();
     draw('places', places.map((place) => `<li><span>${floorName(place.floor)}</span><input data-place="${place.id}" maxlength="20" aria-label="地點名稱"><button type="button" data-remove="${place.id}">刪除</button></li>`).join(''));
     for (const input of $('places').querySelectorAll('input')) if (input !== document.activeElement) input.value = map.places[input.dataset.place].name;
+  }
+
+  // 記了幾段、存到哪裡、要不要自己複製，放在最上面，走的時候一直看得到。
+  function renderSaved() {
+    const text = JSON.stringify(map), count = Object.keys(map.ways).length, taken = copied === text, cloud = savedAs === 'synced';
+    $('savedBar').hidden = !count || !hasNews(map, ROUTES); // 已經放進 routes.js 的不用再交一次
+    put('saved', taken ? '已複製。\n到 Claude 的對話貼上，再送出。'
+      : cloud ? `已記 ${count} 段，已存到雲端。`
+      : savedAs === 'failed' ? `已記 ${count} 段，還沒存到雲端，\n連上網路會再試。`
+      : `已記 ${count} 段，只在這支手機。\n記完按複製，貼給 Claude。`);
+    $('copy').hidden = cloud;
+    put('copy', taken ? '再複製' : '複製路線');
+    if ($('copyText').value !== text) $('copyBox').hidden = true; // 又記了新的，攤開的那份就舊了
+  }
+
+  // 有些瀏覽器不讓網頁直接複製：先改用選取文字的老方法，再不行就把文字攤開，讓他自己複製。
+  async function copyRoutes() {
+    const text = JSON.stringify(map), box = $('copyText');
+    let done = await navigator.clipboard?.writeText(text).then(() => true, () => false);
+    if (!done) {
+      box.value = text;
+      $('copyBox').hidden = false;
+      box.focus();
+      box.setSelectionRange(0, text.length);
+      done = document.execCommand('copy');
+    }
+    $('copyBox').hidden = done;
+    if (done) copied = text;
+    renderSaved();
   }
 
   function renderTrial() {
@@ -450,10 +475,7 @@
     const { remove } = e.target.dataset;
     if (remove) twice(e.target, '連同相接的路一起刪？', () => { map = removePlace(map, remove); log = []; keep(); });
   });
-  $('copy').addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(JSON.stringify(map)); put('copy', '已複製'); } catch { put('copy', '這個瀏覽器不能複製'); }
-    setTimeout(() => put('copy', '複製路線資料'), 2500);
-  });
+  $('copy').addEventListener('click', copyRoutes);
 
   /* ---------- 切換頁面、存檔、啟動 ---------- */
 
@@ -480,21 +502,20 @@
     openCalls();
   });
 
-  const SAVED = { local: '路線只存在這支手機。', synced: '路線已存到這個頁面，換一台裝置也看得到。', failed: '還沒存到這個頁面，先留在這支手機，連上網路會再試。' };
-  const report = (status) => put('saved', SAVED[status]);
+  const report = (status) => { savedAs = status; renderSaved(); };
   const fields = () => [...document.querySelectorAll('#start input, #orders input, #deskForm input, #placeName')];
   const valueOf = (input) => (/checkbox|radio/.test(input.type) ? input.checked : input.value);
 
   const hot = window.claude?.hot;
-  hot?.snapshot(() => ({ visit, past, rec, log, demo, card: desk.card(), typed: fields().map((input) => [input.id, valueOf(input)]) }));
+  hot?.snapshot(() => ({ visit, past, map, rec, log, demo, card: desk.card(), typed: fields().map((input) => [input.id, valueOf(input)]) }));
   function start(saved) {
     if (saved?.typed) {
       ({ visit, past = [], rec, log, demo } = saved);
+      if (saved.map) map = merge(map, saved.map); // 手機不給存、雲端也沒存到的時候，路線只剩這一份
       for (const [id, value] of saved.typed) if ($(id)) $(id)[typeof value === 'boolean' ? 'checked' : 'value'] = value;
       desk.show(saved.card ?? null);
     } else if (rec?.at && Date.now() - load('record').t > 600000) rec = null; // 隔了一段時間，要重新確認站在哪、面向哪
     if (rec?.at && !map.places[rec.at]) rec = null;
-    report('local');
     startTidy();
     showTab();
     scanned();
