@@ -32,6 +32,7 @@ button, a.main, #official {
 }
 button:disabled, a.main:not([href]) { opacity: .4; cursor: default }
 input, select { width: 100%; min-height: 48px; padding: 6px 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--field); color: var(--ink) }
+input[type=date], input[type=time] { -webkit-appearance: none; appearance: none } /* 不然 iPhone 會把內距算在寬度外面，欄位撐出畫面 */
 input[type=checkbox], input[type=radio] { flex: none; width: 24px; height: 24px; min-height: 0; accent-color: var(--ink) }
 :focus-visible { outline: 4px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 2px var(--paper) }
 

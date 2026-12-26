@@ -197,7 +197,7 @@
         Object.assign(document.createElement('a'), { href: url, download: 'followup.ics' }).click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
-      put('icsNote', '行事曆檔已下載，打開後按「加入」。');
+      put('icsNote', '打開行程後，按「加入行事曆」。');
     } catch {
       put('icsNote', '沒有存成功，請改用 Google 日曆。');
     }
