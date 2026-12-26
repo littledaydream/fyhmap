@@ -1,0 +1,7 @@
+# 只有網頁要用的檔案會放上公開網址，其他的都留在這台電腦。
+/*
+!/.gitignore
+!/.nojekyll
+!/index.html
+!/style.css
+!/*.js

@@ -1,0 +1,219 @@
+/* 看診頁的底色是現在這一步的顏色（--z），上面的字用 --zi。做 QR code 用醫師交代的橘色，記路線用地上引導線的黃色。 */
+:root {
+  color-scheme: light dark;
+  --z: #0b5cad; --zi: #fff; --guide: #f2b100; --bar: 0px;
+  --paper: #fff; --ink: #17191c; --soft: #545a5e; --line: #d9dcda; --field: #f1f3f1; --way: #bcc2bf; --warn: #a3260f;
+}
+/* 深色寫兩次：跟著手機設定，或在 Claude 裡手動選。不用 light-dark()，iOS 17.4 以前的 iPhone 不認得。 */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) { --paper: #16181b; --ink: #f2f3f1; --soft: #b3b9bc; --line: #363b40; --field: #23272b; --way: #4b5258; --warn: #ff9d8a }
+}
+:root[data-theme=dark] { --paper: #16181b; --ink: #f2f3f1; --soft: #b3b9bc; --line: #363b40; --field: #23272b; --way: #4b5258; --warn: #ff9d8a }
+:root[data-theme=light] { color-scheme: light }
+:root[data-theme=dark] { color-scheme: dark }
+
+* { box-sizing: border-box; min-width: 0 }
+[hidden] { display: none !important }
+body {
+  margin: 0; background: var(--z); color: var(--zi); overflow-x: clip; transition: background-color .35s;
+  font: 17px/1.5 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', system-ui, sans-serif;
+}
+body[data-tab=desk] { --z: #c4470b; --zi: #fff }
+body[data-tab=record] { --z: var(--guide); --zi: #1d1600 }
+h1, h2, p, figure, ol, ul, fieldset { margin: 0; padding: 0; border: 0 }
+svg { display: block }
+b { font-weight: 700 }
+
+button, a, input, select { font: inherit; color: inherit }
+button, a.main, #official {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px 16px;
+  border: 2px solid currentColor; border-radius: 12px; background: none;
+  font-weight: 600; line-height: 1.3; text-decoration: none; cursor: pointer; touch-action: manipulation; text-wrap: balance;
+}
+button:disabled, a.main:not([href]) { opacity: .4; cursor: default }
+input, select { width: 100%; min-height: 48px; padding: 6px 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--field); color: var(--ink) }
+input[type=checkbox], input[type=radio] { flex: none; width: 24px; height: 24px; min-height: 0; accent-color: var(--ink) }
+:focus-visible { outline: 4px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 2px var(--paper) }
+
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; max-width: 1080px; margin: auto; padding: 18px max(4vw, 24px) }
+h1 { font-size: 26px; line-height: 1.2 }
+main { display: grid; grid-template-columns: minmax(0, 392px); justify-content: center; padding: 10px 24px 56px }
+body:not([data-tab=visit]) main { grid-template-columns: minmax(0, 560px) }
+nav { display: none }
+[data-staff] nav { display: flex; gap: 6px; margin-left: auto }
+nav a { padding: 6px 12px; border-bottom: 4px solid transparent; font-weight: 600; text-decoration: none }
+nav a[aria-current=page] { border-color: currentColor }
+
+.phone, aside { overflow: hidden; overflow: clip; background: var(--paper); color: var(--ink) } /* clip 才不會害裡面的按鈕黏不住 */
+.phone { border-radius: 34px; box-shadow: 0 0 0 9px #17191c, 0 0 0 11px #4a5056 }
+aside { border-radius: 22px }
+
+.note { color: var(--soft); font-size: 15px }
+.main, a.main { width: 100%; min-height: 60px; border-color: transparent; background: var(--z); color: var(--zi); font-size: 21px }
+.fields { display: grid; gap: 16px; padding: 20px }
+.fields > label:not(.check), .pair label { display: grid; gap: 4px; font-weight: 600 }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px }
+.pair label span { display: flex; align-items: center; gap: 8px }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px }
+legend { margin-bottom: 8px; padding: 0; font-weight: 600 }
+.chips { display: flex; flex-wrap: wrap; gap: 8px }
+.chips > p { flex: 1 0 100%; margin-top: 6px; font-weight: 600 }
+.chips + input { margin-top: 10px }
+.chip { position: relative }
+.chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
+.chip span, button.chip { display: flex; align-items: center; min-height: 46px; padding: 4px 16px; border: 2px solid var(--line); border-radius: 23px; background: var(--paper); font-weight: 600 }
+.chip input:checked + span { border-color: var(--z); background: var(--z); color: var(--zi) }
+.chip input:focus-visible + span { outline: 4px solid var(--ink); outline-offset: 2px }
+button.old { border-color: var(--guide); background: color-mix(in srgb, var(--guide) 22%, var(--paper)) }
+
+/* 開始填 */
+#room, #mine, #deskFrom, #deskRoom, #deskNo { font-size: 26px; font-weight: 700; text-align: center }
+#more[open] { padding-bottom: 6px; border-bottom: 1px solid var(--line) }
+#mine::placeholder, #deskFrom::placeholder, #deskNo::placeholder { font-size: 16px; font-weight: 400 }
+
+/* 最上面：叫號 */
+.banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 20px; background: #17191c; color: #fff; font-size: 15px }
+.banner button { flex: none; min-height: 40px; padding: 4px 12px; border-width: 1px; font-size: 15px }
+.me summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; padding: 10px 20px 12px; list-style: none; font-weight: 400 }
+.me summary::-webkit-details-marker { display: none }
+.me summary b { display: inline-block; min-width: 2.2ch; margin-left: 7px; font-size: 30px; line-height: 1.25; text-align: center; font-variant-numeric: tabular-nums }
+.me summary .led { padding: 0 8px; border-radius: 7px }
+.dept { flex: 1 0 100%; color: var(--soft); font-size: 15px; font-weight: 600 }
+.more { margin-left: auto; padding: 5px 12px; border: 1px solid var(--soft); border-radius: 10px; font-size: 16px; font-weight: 600 }
+.me[open] .glance, .me:not([open]) .less { display: none }
+.me[open] .dept { flex-basis: 50% }
+.update { display: grid; gap: 8px; padding: 4px 20px 16px }
+.numbers { display: flex; flex-wrap: wrap; gap: 10px 22px }
+.numbers label { display: block; font-size: 15px }
+.stepper { display: flex; gap: 6px }
+.stepper button { width: 48px; padding: 0; font-size: 26px }
+.numbers input { width: 88px; padding: 0 6px; font-size: 31px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums }
+.led { border-color: #8b9095; background: #1b0d0c; color: #ff6a58 }
+.led::placeholder { color: #8d4a42 }
+.stale { color: var(--warn); font-weight: 600 }
+#official { min-height: 44px; border-width: 1px }
+/* 官方頁的字很大，縮成七成五才看得到紅字那一行 */
+#liveBox { height: 430px; margin-bottom: 6px; overflow: hidden; border: 2px solid var(--line); border-radius: 12px; background: #fff }
+#liveBox iframe { display: block; width: 133.34%; height: 573px; border: 0; transform: scale(.75); transform-origin: 0 0 }
+
+/* 下一步 */
+.now { padding: 14px 20px 16px; background: var(--z); color: var(--zi); transition: background-color .35s }
+.now h2 { font-size: 32px; line-height: 1.2; text-wrap: balance }
+.now p { font-size: 18px }
+#scene svg, #startScene svg { width: 100%; height: auto }
+.move { display: grid; gap: 10px; padding: 14px 20px 20px; text-align: center }
+.big { font-size: 34px; font-weight: 700; line-height: 1.25; text-wrap: balance }
+.big.dates { word-break: keep-all } /* 不從「星期一」中間斷行 */
+#detail { font-size: 18px; text-wrap: balance }
+#detail:empty, #place:empty, #why:empty, #icsNote:empty { display: none }
+#then { display: grid; gap: 2px; padding: 10px 14px; border-radius: 12px; background: var(--field); list-style: none; text-align: start }
+#then:empty { display: none }
+#skip { border-width: 1px; font-size: 16px }
+#whereBox, #rxBox { display: flex; align-items: center; gap: 10px; white-space: nowrap; text-align: start }
+#rxMine { font-size: 24px; font-weight: 700; text-align: center }
+#noRoute a { white-space: nowrap }
+#back { display: flex; margin: 0 auto 12px; min-height: 44px; border: 0; color: var(--soft); font-size: 16px; text-decoration: underline; text-underline-offset: 4px }
+
+/* 今天的流程：同一條引導線，一站接一站 */
+.plan { padding: 18px 20px 28px; border-top: 1px solid var(--line) }
+.head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px }
+.plan h2, .routes h2 { font-size: 20px }
+.head button { min-height: 44px; border-width: 1px; font-size: 16px }
+.plan li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; min-height: 58px; padding: 0 0 16px 52px; list-style: none }
+.plan li::before { content: ''; position: absolute; left: 12px; top: 12px; bottom: -12px; width: 8px; background: var(--line) }
+.plan li:last-child { min-height: 0; padding-bottom: 0 }
+.plan li:last-child::before { display: none }
+.plan li::after { content: ''; position: absolute; left: 4px; top: 2px; width: 24px; height: 24px; border: 6px solid var(--c); border-radius: 50%; background: var(--paper) }
+.plan .done::before { background: var(--soft) }
+.plan .done::after { border-color: var(--soft); background: var(--soft) }
+.plan .current::after { background: var(--c); box-shadow: 0 0 0 3px var(--paper), 0 0 0 6px var(--c) }
+.plan strong { font-size: 19px; line-height: 1.45 }
+.plan li > span:not(.tools) { grid-column: 1; color: var(--soft); font-size: 16px }
+.plan em, .tools { grid-column: 2; grid-row: 1 / span 2; font-style: normal; font-size: 16px; color: var(--soft) }
+.plan .current em { color: inherit; font-weight: 600 }
+.tools { display: flex; gap: 6px }
+.tools button { width: 44px; min-height: 44px; padding: 0; border-width: 1px; color: var(--ink) }
+#addStep, .inline { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px }
+#addStep { margin-top: 16px }
+#clear { margin-top: 20px; border-width: 1px; font-size: 16px }
+
+/* 做 QR code、記路線：最上面一塊 */
+.top { padding: 18px 20px; background: var(--z); color: var(--zi) }
+.top h2 { font-size: 28px; line-height: 1.2; text-wrap: balance }
+.top p { margin-top: 4px }
+
+/* 做 QR code */
+#deskHint { margin-top: -10px }
+#deskForm .main { position: sticky; bottom: calc(var(--bar) + 6px); box-shadow: 0 0 0 10px var(--paper) }
+#card { justify-items: center }
+#qr { width: min(100%, 320px) }
+#cardFrom { font-weight: 600; text-align: center }
+#cardSteps { justify-self: stretch; display: grid; gap: 8px; padding: 14px 16px 14px 40px; border-radius: 14px; background: var(--field) }
+#cardSteps b { display: block; font-size: 19px; line-height: 1.4 }
+#cardSteps span { color: var(--soft); font-size: 16px }
+#cardSteps li::marker { font-weight: 700 }
+.paper { display: none } /* 只印在紙上 */
+.buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px }
+.buttons button { border-width: 1px; font-size: 16px }
+
+/* 記路線 */
+#pad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 20px 20px 4px }
+#pad button { flex-direction: column; gap: 2px; min-height: 96px; padding: 6px 4px; border-color: var(--line); border-radius: 18px; background: var(--field) }
+#pad svg { width: 42px; height: 42px; fill: currentColor }
+#pad .bend { fill: none; stroke: currentColor; stroke-width: 7 }
+#pad small { max-width: 100%; padding: 0 6px; overflow: hidden; border-radius: 8px; background: var(--guide); color: #1d1600; font-size: 14px; text-overflow: ellipsis; white-space: nowrap }
+.you { display: grid; place-content: center; justify-items: center; font-weight: 600 }
+.you circle { fill: var(--ink) }
+.you path { fill: var(--paper) }
+.routes { display: grid; gap: 12px; padding: 20px; border-top: 1px solid var(--line) }
+.routes h2:not(:first-child) { margin-top: 10px }
+#sketch, #example { display: grid; gap: 10px }
+.routes figure, #example figure { padding: 10px 12px; border-radius: 14px; background: var(--field) }
+#sketch figcaption, #example figcaption { color: var(--soft); font-size: 15px; font-weight: 600 }
+.scroll { overflow-x: auto }
+.scroll svg { width: 100%; height: auto; margin: auto }
+.scroll text { font-size: 14px; font-weight: 600; fill: var(--ink) }
+.way { fill: none; stroke: var(--way); stroke-width: 7; stroke-linecap: round }
+.way.hot { stroke: var(--guide) }
+.spot { fill: var(--paper); stroke: var(--ink); stroke-width: 3 }
+.lift { fill: var(--ink) }
+.person circle { fill: #c4470b; stroke: var(--paper); stroke-width: 2 }
+.person path { fill: #fff }
+#trial { display: grid; gap: 4px; padding-left: 26px }
+#places { display: grid; gap: 8px; margin-top: 10px; list-style: none }
+#places li { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 16px }
+#places button, #copy, #turnAround, #rideCancel, #reachUndo { border-width: 1px; font-size: 16px }
+summary { min-height: 44px; padding-block: 8px; font-weight: 600; cursor: pointer }
+
+.blink { animation: blink 1s steps(2, jump-none) 4 }
+@keyframes blink { from { opacity: 1 } to { opacity: .25 } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important } }
+
+@media (max-width: 760px) {
+  body { padding-bottom: var(--bar) }
+  [data-staff] { --bar: 64px }
+  header { justify-content: space-between; padding: 8px 20px; font-size: 14px }
+  h1 { font-size: 19px }
+  main, body:not([data-tab=visit]) main { grid-template-columns: minmax(0, 1fr); padding: 0 }
+  .phone, aside { min-height: calc(100svh - 41px - var(--bar)); border-radius: 0; box-shadow: none }
+  #scene svg { height: clamp(180px, 30svh, 72vw) }
+  #startScene svg { height: clamp(140px, 21svh, 60vw) }
+  [data-staff] nav { position: fixed; inset: auto 0 0; z-index: 2; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; background: #17191c; color: #fff; font-size: 17px }
+  nav a { display: grid; place-items: center; min-height: 60px; padding: 0; border: 0; border-top: 5px solid transparent }
+  nav a[aria-current=page] { border-color: var(--guide); background: #2b3035 }
+}
+@media print {
+  body * { visibility: hidden }
+  #card, #card * { visibility: visible }
+  #card { position: absolute; inset: 0 auto auto 0; width: 100%; color: #000; --field: #fff; --soft: #333 }
+  #card button, #card .note { display: none }
+  #card .paper { display: block; font-size: 20px; font-weight: 700 }
+  #card .paper.small { font-size: 14px; font-weight: 400 }
+}
+@media (max-width: 374px) {
+  .me summary, .update, .banner, .now, .move, .plan, .fields, .routes, .top { padding-inline: 16px }
+  #book .pair { grid-template-columns: 1fr }
+  .numbers { gap: 8px 12px }
+  .numbers input { width: 70px }
+  .stepper button { width: 44px }
+}

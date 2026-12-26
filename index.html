@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<title>看診流程助手</title>
+<meta name="claude:search" content="陪病人走完一次看診的手機頁，一次只告訴他下一步：報到、檢查、看診、繳費、領藥、回診，附官方叫號，下次看診可以加入日曆。第二頁給護理人員：填病人要去的診間和檢查，做成 QR code，病人掃了就照著走。第三頁用來記路線：在醫院走一趟，每段按兩下，之後任兩個地點都會指左右轉和上下樓。個人製作，不是醫院官方服務。">
+<meta name="description" content="填診間號碼就知道去哪裡，一步一步陪你看完診。個人製作，非醫院官方。">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-tab="visit">
+<header>
+  <h1>看診流程助手</h1>
+  <p>個人製作，非醫院官方</p>
+  <nav aria-label="切換頁面">
+    <a href="#visit">看診</a>
+    <a href="#desk">做 QR code</a>
+    <a href="#record">記路線</a>
+  </nav>
+</header>
+
+<main>
+  <article class="phone" id="visitPage" aria-label="看診">
+    <p class="banner" id="demoBar" hidden><span id="demoName"></span><button type="button" id="endDemo">結束</button></p>
+    <p class="banner" id="notice" role="status" hidden><span id="noticeText"></span><button type="button" id="noticeOk">知道了</button></p>
+
+    <form id="start" autocomplete="off">
+      <section class="now">
+        <h2>今天看哪一診？</h2>
+        <p id="roomHint" aria-live="polite"></p>
+      </section>
+      <figure id="startScene"></figure>
+      <div class="fields">
+        <div class="pair">
+          <label for="room">診間<span><input id="room" inputmode="numeric" maxlength="4" required>診</span></label>
+          <label for="mine">你的號碼<span><input id="mine" inputmode="numeric" maxlength="3" placeholder="可先空著">號</span></label>
+        </div>
+        <p class="note">不記得？<a href="https://nreg.fyh.mohw.gov.tw/OReg/HomePage" target="_blank" rel="noopener">到官網查</a>，打開後按「查詢/取消掛號」。</p>
+        <fieldset id="shifts"><legend>時段</legend></fieldset>
+        <details id="more">
+          <summary>要先做檢查，或不方便走樓梯</summary>
+          <fieldset id="before"><legend>看診前要先做的檢查</legend></fieldset>
+          <label class="check"><input type="checkbox" id="liftOnly">只搭電梯，不走樓梯和手扶梯</label>
+        </details>
+        <button class="main">開始</button>
+        <button type="button" id="tryDemo">先用範例走一次</button>
+        <p class="note">填的東西只存在這支手機，隔天自動清掉。</p>
+      </div>
+    </form>
+
+    <div id="run" hidden>
+      <details class="me" id="calls">
+        <summary>
+          <span class="dept" id="dept"></span>
+          <span class="glance">叫到<b class="led" id="callNow"></b></span><span class="glance">你是<b id="mineShow"></b></span>
+          <span class="more glance" id="callMore"></span><span class="more less">收起</span>
+        </summary>
+        <div class="update">
+          <div class="numbers">
+            <div><label for="call">現在叫到</label>
+              <span class="stepper"><button type="button" data-call="-1" aria-label="少一號">−</button><input id="call" class="led" inputmode="numeric" maxlength="3" placeholder="–" autocomplete="off"><button type="button" data-call="1" aria-label="多一號">+</button></span></div>
+            <div><label for="mineNow">你是</label><input id="mineNow" inputmode="numeric" maxlength="3" placeholder="–" autocomplete="off"></div>
+          </div>
+          <p class="note" id="callNote"></p>
+          <a id="official" target="_blank" rel="noopener"></a>
+          <p class="note" id="officialNote"></p>
+          <div id="live" hidden>
+            <div id="liveBox"></div>
+            <p class="note">紅字是目前看診號，每 2 分鐘自動更新。沒出現的話，<a id="officialTab" target="_blank" rel="noopener">另外開一頁</a>。</p>
+          </div>
+        </div>
+      </details>
+      <section class="now" aria-live="polite">
+        <h2 id="title"></h2>
+        <p id="place"></p>
+        <p id="why"></p>
+      </section>
+      <figure id="scene"></figure>
+      <section class="move" id="move">
+        <p class="big" id="big"></p>
+        <p id="detail"></p>
+        <label id="rxBox" for="rxMine">領藥號<input id="rxMine" inputmode="numeric" maxlength="5" autocomplete="off"></label>
+        <button type="button" class="main" id="act"></button>
+        <ol id="then"></ol>
+        <button type="button" id="skip"></button>
+        <label id="whereBox" for="where">你在<select id="where"></select></label>
+        <p class="note" id="noRoute"><span id="gap"></span><a href="#record" id="goRecord">去記路線</a></p>
+      </section>
+
+      <form class="fields" id="orders" autocomplete="off">
+        <fieldset id="after"><legend>要做的檢查</legend></fieldset>
+        <label class="check" id="reviewBox"><input type="checkbox" id="review">做完今天要回診間看結果</label>
+        <label class="check" data-later><input type="checkbox" id="rx" checked>有開藥</label>
+        <label class="check" data-later><input type="checkbox" id="follow">要回診</label>
+        <button class="main">排好流程</button>
+      </form>
+
+      <form class="fields" id="book" autocomplete="off">
+        <div class="pair">
+          <label for="nextDate">日期<input type="date" id="nextDate"></label>
+          <label for="nextTime">時間<input type="time" id="nextTime"></label>
+        </div>
+        <label for="nextNo">看診號（可以空著）<input id="nextNo" inputmode="numeric" maxlength="3"></label>
+        <a class="main" id="google" target="_blank" rel="noopener">加入 Google 日曆</a>
+        <p class="note">要先登入 Google 帳號。<span id="calendarNote"></span></p>
+        <button type="button" id="ics">加入 iPhone 行事曆</button>
+        <p class="note" id="icsNote" role="status"></p>
+        <button id="booked">好了，下一步</button>
+      </form>
+
+      <button type="button" id="back">按錯了，回上一步</button>
+
+      <section class="plan">
+        <div class="head"><h2>今天的流程</h2><button type="button" id="edit" aria-pressed="false">改順序</button></div>
+        <ol id="plan"></ol>
+        <form id="addStep" autocomplete="off" hidden><input id="addName" placeholder="加一項檢查" aria-label="要加的檢查" list="testNames"><button>加入</button></form>
+        <button type="button" id="clear">清掉，重新開始</button>
+      </section>
+    </div>
+    <datalist id="testNames"></datalist>
+  </article>
+
+  <aside id="deskPage" aria-label="做 QR code" hidden>
+    <section class="top">
+      <h2 id="deskTitle"></h2>
+      <p id="deskText"></p>
+    </section>
+    <form class="fields" id="deskForm" autocomplete="off">
+      <div class="pair">
+        <label for="deskFrom">從哪一診出發<span><input id="deskFrom" inputmode="numeric" maxlength="4" placeholder="大門">診</span></label>
+        <label for="deskRoom">轉到哪一診<span><input id="deskRoom" inputmode="numeric" maxlength="4">診</span></label>
+      </div>
+      <p class="note" id="deskHint" aria-live="polite"></p>
+      <div class="pair">
+        <label for="deskNo">看診號<span><input id="deskNo" inputmode="numeric" maxlength="3" placeholder="可先空著">號</span></label>
+        <label for="deskDay">哪一天<input type="date" id="deskDay"></label>
+      </div>
+      <fieldset id="deskShift"><legend>時段</legend></fieldset>
+      <fieldset id="deskTests"><legend>要先做的檢查（沒有就不用選）</legend></fieldset>
+      <div>
+        <label class="check"><input type="checkbox" id="deskReg">先到批掛櫃台掛號</label>
+        <div id="deskToday">
+          <label class="check"><input type="checkbox" id="deskBack"><span id="deskBackText"></span></label>
+          <label class="check"><input type="checkbox" id="deskRx" checked><span id="deskRxText"></span></label>
+        </div>
+        <label class="check"><input type="checkbox" id="deskLift">只搭電梯（坐輪椅、不方便走樓梯）</label>
+      </div>
+      <button class="main">做成 QR code</button>
+    </form>
+    <section class="fields" id="card" hidden>
+      <p class="paper">用手機相機掃，會一步一步帶你去</p>
+      <div id="qr"></div>
+      <p id="cardFrom"></p>
+      <ol id="cardSteps"></ol>
+      <p class="paper small">看診流程助手，個人製作，非醫院官方</p>
+      <button type="button" class="main" id="cardNext">下一位</button>
+      <div class="buttons">
+        <button type="button" id="cardEdit">修改</button>
+        <button type="button" id="cardTry">先看病人的畫面</button>
+        <button type="button" id="cardPrint">列印</button>
+      </div>
+      <p class="note">QR code 裡只有地點、號碼和日期，沒有姓名和病歷號。</p>
+    </section>
+  </aside>
+
+  <aside id="recordPage" aria-label="記路線" hidden>
+    <section class="top">
+      <h2 id="recTitle"></h2>
+      <p id="recText"></p>
+    </section>
+
+    <form class="fields" id="recStart" autocomplete="off">
+      <div class="pair">
+        <label for="startName">起點<input id="startName" value="大門" maxlength="20" required></label>
+        <label for="startFloor">樓層<select id="startFloor"></select></label>
+      </div>
+      <button class="main">從這裡開始</button>
+      <label id="resumeBox" for="resume">或接著從記過的地方走<select id="resume"></select></label>
+      <div id="example"><p class="note">記完會像這樣（範例，不是真的位置）</p></div>
+    </form>
+
+    <div id="pad" role="group" aria-label="方向"></div>
+
+    <form class="fields" id="ride" autocomplete="off">
+      <fieldset id="rideBy"><legend>怎麼上下樓</legend></fieldset>
+      <fieldset id="rideSide"><legend>它在你的哪一邊</legend></fieldset>
+      <label for="rideFloor">到幾樓<select id="rideFloor"></select></label>
+      <button class="main">出發</button>
+      <button type="button" id="rideCancel">取消</button>
+    </form>
+
+    <div class="fields" id="reach">
+      <div class="chips" id="names"></div>
+      <form class="inline" id="recName" autocomplete="off"><input id="placeName" maxlength="20" placeholder="或自己寫，例如「飲水機旁」" aria-label="這裡的名字" required><button>到了</button></form>
+      <button type="button" id="reachUndo">按錯了，重選方向</button>
+    </div>
+
+    <div class="fields" id="recTools">
+      <label for="jump">我走回記過的地方<select id="jump"></select></label>
+      <button type="button" id="turnAround">畫面上的方向跟現場不一樣</button>
+    </div>
+
+    <section class="routes" id="routes">
+      <h2 id="routeTitle"></h2>
+      <p class="note" id="missing"></p>
+      <div id="sketch"></div>
+
+      <h2>試走</h2>
+      <div class="pair">
+        <label for="from">從<select id="from"></select></label>
+        <label for="to">到<select id="to"></select></label>
+      </div>
+      <ol id="trial"></ol>
+
+      <details>
+        <summary>改名或刪除地點</summary>
+        <ul id="places"></ul>
+      </details>
+      <p class="note" id="saved" role="status"></p>
+      <button type="button" id="copy">複製路線資料</button>
+    </section>
+  </aside>
+</main>
+
+<script src="hospital.js"></script>
+<script src="route.js"></script>
+<script src="record.js"></script>
+<script src="routes.js"></script>
+<script src="card.js"></script>
+<script src="flow.js"></script>
+<script src="calendar.js"></script>
+<script src="scene.js"></script>
+<script src="sketch.js"></script>
+<script src="store.js"></script>
+<script src="sample.js"></script>
+<script src="qr.js"></script>
+<script src="ui.js"></script>
+<script src="desk.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
