@@ -182,12 +182,20 @@ const gateScene = (color) => {
   ].join('');
 };
 
-// w 是 view() 的結果。
-function scene(w, v, map) {
+// 現場照片，箭頭像貼在前面的地上。照片什麼顏色都有，箭頭加白邊才看得清楚。沒有 move 就只放照片。
+function photoScene(src, label, move, color) {
+  const points = move ? TAPE[move.side].map(([x, z]) => [(200 + (285 * x) / z).toFixed(1), (85 + 580 / z).toFixed(1)]) : [];
+  return `<svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${esc(label)}"><image href="${esc(src)}" width="400" height="300" preserveAspectRatio="xMidYMid slice"/>${
+    move ? poly(points, color, 'stroke="#fff" stroke-width="12" stroke-linejoin="round" paint-order="stroke"') : ''}</svg>`;
+}
+
+// w 是 view() 的結果。pictureOf 給照片的網址，有照片就用照片，沒有才畫插圖。
+function scene(w, v, map, pictureOf) {
   const { color, ink, step, booking } = w, move = w.moves[0];
   if (w.phase === 'ask') return frame(ordersScene(color), '醫師交代的單子');
   if (w.phase === 'book') return frame(calendarScene(color, ink, booking.date), booking.date ? `日曆，${dayText(booking)}` : '日曆，還沒選日期');
   if (w.phase === 'end') return frame(gateScene(color), '醫院大門');
+  if (w.photo) return photoScene(pictureOf(w.photo), `現場照片，${w.big}，${w.detail}`, move, color);
   if (move) {
     const drawn = move.by === '電梯' ? liftScene(move, color) : move.by ? stairsScene(move, color, ink) : junction(move.side, color, ink, sayName(map.places[move.to]));
     return frame(drawn, `${w.big}，${w.detail}`);

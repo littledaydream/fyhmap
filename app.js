@@ -8,6 +8,16 @@
   let { rec = null, log = [] } = load('record') ?? {};
   // demo：範例或護理人員試走，不存進手機。notice：最上面的一句話。savedAs：路線存到哪裡了。copied：複製走的那一份。
   let demo = null, editing = false, savedAs = 'local', copied = null, notice = '', riding = false, trip = {}, push = () => {};
+  // 照片。pictures：這支手機拍的，{ 編號: data: 網址 }。loose：還沒存進手機的。stuck：手機不給存。broken：載不到的。
+  let pictures = {}, stuck = false;
+  const loose = new Set(), broken = new Set(), warmed = {}, canShoot = !window.claude; // 在 Claude 裡沒有地方放照片，要用公開網址拍
+  const pictureOf = (id) => pictures[id] ?? (ROUTES.photos?.[id] && !broken.has(id) ? `photos/${id}.jpg` : null);
+  const visible = (map) => ({ ...map, photos: Object.fromEntries(Object.entries(map.photos ?? {}).filter(([id]) => pictureOf(id))) });
+  // 先載好，走到沒有訊號的地方也看得到。這次沒載到的，下次更新畫面再試。
+  function warm(src) {
+    if (src.startsWith('data:') || warmed[src]) return;
+    warmed[src] = Object.assign(new Image(), { onerror: () => delete warmed[src], src });
+  }
   if (visit && visit.day < dayOf(Date.now())) { save('visit', visit = null); save('past', null); past = []; }
 
   const world = () => demo ?? { map, visit, past };
@@ -59,7 +69,7 @@
   }
 
   function renderVisit() {
-    const { map, visit: v } = world(), now = Date.now();
+    const { visit: v } = world(), map = visible(world().map), now = Date.now();
     $('demoBar').hidden = !demo;
     put('demoName', demo?.name ?? '範例，內容都是虛構的');
     $('notice').hidden = !notice || Boolean(demo);
@@ -77,7 +87,11 @@
     put('title', w.title);
     put('place', w.place);
     put('why', w.why);
-    draw('scene', scene(w, v, map));
+    draw('scene', scene(w, v, map, pictureOf));
+    $('scene').classList.toggle('shot', Boolean(w.photo));
+    $('ahead').hidden = !w.ahead;
+    draw('aheadShot', w.ahead ? photoScene(pictureOf(w.ahead), '到了會看到的照片') : '');
+    for (const id of w.album ?? []) warm(pictureOf(id));
 
     $('move').hidden = !w.big;
     put('big', w.big);
@@ -148,12 +162,13 @@
     setVisit(next);
   }
 
-  // 換了一步就把標題帶回畫面。
+  // 換了一步就把標題帶回畫面。同一步裡往下走，至少讓整張圖都看得到。
   function show(update) {
     const before = $('title').textContent;
     update();
     openCalls();
     if ($('title').textContent !== before) document.querySelector('.phone').scrollIntoView({ block: 'start' });
+    else if ($('scene').getBoundingClientRect().top < 0) $('scene').scrollIntoView({ block: 'start' });
   }
   const change = (next) => show(() => step(next));
 
@@ -190,13 +205,7 @@
     const file = icsFile(eventOf(view(world().visit, world().map, Date.now()).booking));
     put('icsNote', '準備檔案中…');
     try {
-      const downloads = await window.claude?.use?.('downloads');
-      if (downloads) await downloads.save({ filename: 'followup.ics', data: file });
-      else {
-        const url = URL.createObjectURL(new Blob([file], { type: 'text/calendar' }));
-        Object.assign(document.createElement('a'), { href: url, download: 'followup.ics' }).click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      }
+      await saveFile('followup.ics', 'text/calendar', file);
       put('icsNote', '打開行程後，按「加入行事曆」。');
     } catch {
       put('icsNote', '沒有存成功，請改用 Google 日曆。');
@@ -229,6 +238,9 @@
     demo = null;
     renderVisit();
   });
+  // 照片載不到，改畫插圖。網路回來了再試。
+  for (const id of ['scene', 'aheadShot']) $(id).addEventListener('error', (e) => { broken.add(/photos\/(\w+)/.exec(e.target.getAttribute('href'))?.[1]); renderVisit(); }, true);
+  addEventListener('online', () => { broken.clear(); renderVisit(); });
   $('noticeOk').addEventListener('click', () => { notice = ''; renderVisit(); });
 
   $('act').addEventListener('click', () => {
@@ -293,8 +305,13 @@
   const has = (name) => Object.values(map.places).some((place) => mentions(place.name, name));
   const named = (name, floor) => placesInOrder(map).find((place) => place.floor === floor && plain(place.name) === plain(name));
 
+  const shotCount = () => Object.keys(map.photos).filter((id) => pictures[id]).length;
+  const amount = () => `${Object.keys(map.ways).length} 段路${shotCount() ? `、${shotCount()} 張照片` : ''}`;
   function keep() {
     if (rec?.at && !map.places[rec.at]) rec = null;
+    const lost = Object.keys(pictures).filter((id) => !map.photos[id]); // 重拍、復原、刪掉的
+    for (const id of lost) delete pictures[id];
+    if (lost.length) shelf.drop(lost).catch(() => {});
     save('routes', map);
     save('record', { rec, log: log.slice(-40), t: Date.now() });
     push();
@@ -345,10 +362,11 @@
 
   function renderRecord() {
     const places = placesInOrder(map), here = rec && map.places[rec.at], walking = Boolean(rec?.leg) && !rec.ask;
-    const missing = WANTED.filter((name) => !has(name));
+    const missing = WANTED.filter((name) => !has(name)), standing = Boolean(rec) && !rec.ask && !walking && !riding;
+    const shot = rec && !rec.ask ? pictureOf(photoAt(map, rec.at, rec.heading)?.id) : null; // 站在這裡拍的
     if (!rec) {
       put('recTitle', places.length ? '接著記路線' : '走一趟，把路線記下來');
-      put('recText', `在醫院裡實際走一次。按往哪邊走，走到下一個轉彎或地點，再按它的名字，一直重複。${places.length ? '' : '第一次先走一段就好，例如大門到 E 區。'}`);
+      put('recText', `在醫院裡實際走一次。${canShoot ? '先拍一張，' : ''}按往哪邊走，走到下一個轉彎或地點，再按它的名字，一直重複。${places.length ? '' : '第一次先走一段就好，例如大門到 E 區。'}`);
     } else if (rec.ask) {
       const { near, by } = rec.ask, { name, floor } = map.places[near];
       put('recTitle', spaced(`${by ? `往 ${floorName(floor)}的${by}` : name}在哪一邊？`));
@@ -358,9 +376,18 @@
       put('recTitle', by ? `${RIDES[by]}到 ${floorName(floor)}` : `${SIDES[turn(rec.heading, out)].go}，走到哪裡？`);
       put('recText', `${by ? `出了${by}` : '走到下一個轉彎或地點'}，站在那裡點它的名字。名字之後可以改。`);
     } else {
+      const behind = exits(map, rec.at).find((e) => e.by && turn(rec.heading, e.out) === -180)?.by;
+      const face = places.length < 2 ? '面向裡面' : behind ? `背對${behind}` : '面向你剛才走的方向';
       put('recTitle', spaced(`你在${here.name}`));
-      put('recText', riding ? '選好再出發，到了再按地名。' : `${places.length < 2 ? '面向裡面' : '面向你剛才走的方向'}，接下來往哪邊走？`);
+      put('recText', riding ? '選好再出發，到了再按地名。' : shot ? '拍好了。接下來往哪邊走？'
+        : canShoot ? `${face}，拍一張眼前的樣子，再按往哪邊走。別拍到人臉和名字。` : `${face}，接下來往哪邊走？`);
     }
+    $('shootBox').hidden = !standing || !canShoot;
+    $('shootLabel').classList.toggle('again', Boolean(shot));
+    put('shootText', shot ? '重拍' : '拍眼前的樣子');
+    draw('shotNow', shot ? photoScene(shot, '剛才拍的照片') : '');
+    $('preview').hidden = !walking || !shot;
+    draw('shotArrow', walking && shot ? photoScene(shot, '病人會看到的照片和箭頭', { side: turn(rec.heading, rec.leg.out) }, LOOKS.visit[0]) : '');
 
     renderSaved();
     $('recStart').hidden = Boolean(rec);
@@ -389,17 +416,45 @@
 
   // 記了幾段、存到哪裡、要不要自己複製，放在最上面，走的時候一直看得到。
   function renderSaved() {
-    const text = JSON.stringify(map), count = Object.keys(map.ways).length, taken = copied === text, cloud = savedAs === 'synced';
+    const text = JSON.stringify(map), count = Object.keys(map.ways).length, shots = shotCount();
+    const taken = copied === text, cloud = savedAs === 'synced' && !shots;
     const halfway = Boolean(rec?.leg || rec?.ask?.way); // 走到一半，這一段還不在 map 裡，現在複製會漏掉
     $('savedBar').hidden = !count || !hasNews(map, ROUTES); // 已經放進 routes.js 的不用再交一次
     put('saved', halfway ? `已記 ${count} 段，這一段還沒。\n照下面按完，才會記進去。`
-      : taken ? '已複製。\n到 Claude 的對話貼上，再送出。'
+      : stuck ? '照片存不進這支手機，先別關掉。\n記完馬上傳到電腦。'
+      : taken ? (shots ? '傳出去了。\n到電腦跟 Claude 說「傳好了」。' : '已複製。\n到 Claude 的對話貼上，再送出。')
+      : shots ? `${amount()}，\n都還在這支手機。`
       : cloud ? `已記 ${count} 段，已存到雲端。`
       : savedAs === 'failed' ? `已記 ${count} 段，還沒存到雲端，\n連上網路會再試。`
       : `已記 ${count} 段，只在這支手機。\n記完按複製，貼給 Claude。`);
     $('copy').hidden = cloud || halfway;
-    put('copy', taken ? '再複製' : '複製路線');
+    put('copy', shots ? (taken ? '再傳一次' : '傳到電腦') : taken ? '再複製' : '複製路線');
     if (halfway || $('copyText').value !== text) $('copyBox').hidden = true; // 又記了新的，攤開的那份就舊了
+  }
+
+  // 有照片就包成一個檔案，用手機的分享功能傳到電腦。不能分享的瀏覽器就存成檔案。
+  async function sendRoutes() {
+    const text = JSON.stringify(map), data = pack(map, pictures), type = 'text/html', now = Date.now();
+    const name = `看診路線-${dayOf(now).slice(5)}-${timeOf(now).replace(':', '')}.html`, file = new File([data], name, { type });
+    try {
+      if (!navigator.canShare?.({ files: [file] })) await saveFile(name, type, data);
+      else await navigator.share({ files: [file] });
+    } catch (error) {
+      if (error.name === 'AbortError') return; // 自己關掉分享的畫面，不算傳了
+      await saveFile(name, type, data);
+    }
+    copied = text;
+    renderSaved();
+  }
+
+  // 照片放進手機。放不進去的先留在畫面上，下次拍照或再打開畫面時再試。
+  async function storePhotos() {
+    let failed = false;
+    for (const id of loose) {
+      try { if (pictures[id]) await shelf.put(id, pictures[id]); loose.delete(id); } catch { failed = true; break; }
+    }
+    stuck = failed;
+    renderSaved();
   }
 
   // 有些瀏覽器不讓網頁直接複製：先改用選取文字的老方法，再不行就把文字攤開，讓他自己複製。
@@ -467,7 +522,10 @@
   $('recName').addEventListener('submit', (e) => { e.preventDefault(); const name = $('placeName').value.trim(); e.target.reset(); if (name) reachNamed(name); });
   $('reachUndo').addEventListener('click', undo);
   $('jump').addEventListener('change', (e) => { if (e.target.value) record(jump(map, rec, e.target.value)); });
-  $('turnAround').addEventListener('click', () => record(stand(map, rec.at)));
+  $('turnAround').addEventListener('click', () => {
+    if (rec.shot) map = discard(map, [rec.shot]); // 剛才那張記成別的方向了，要重拍
+    record(stand(map, rec.at));
+  });
   for (const end of ['from', 'to']) $(end).addEventListener('change', () => { trip[end] = $(end).value; renderTrial(); });
   $('places').addEventListener('change', (e) => {
     const { place } = e.target.dataset, name = e.target.value.trim();
@@ -479,7 +537,32 @@
     const { remove } = e.target.dataset;
     if (remove) twice(e.target, '連同相接的路一起刪？', () => { map = removePlace(map, remove); log = []; keep(); });
   });
-  $('copy').addEventListener('click', copyRoutes);
+  $('copy').addEventListener('click', () => (shotCount() ? sendRoutes() : copyRoutes()));
+  $('shoot').addEventListener('click', (e) => { e.target.value = ''; }); // 選同一張也要算
+  $('shoot').addEventListener('change', async (e) => {
+    const [file] = e.target.files, { at, heading } = rec;
+    if (!file) return;
+    put('shootText', '存照片中…');
+    const data = await shrink(file).catch(() => null);
+    if (data && map.places[at]) {
+      const taken = shoot(map, { at, heading }, Date.now());
+      map = taken.map;
+      if (rec?.at === at) rec = { ...rec, shot: taken.id };
+      pictures[taken.id] = data;
+      loose.add(taken.id);
+      keep();
+      storePhotos();
+    } else renderRecord();
+    if (!data) put('recText', '這張照片讀不出來，再拍一次。');
+  });
+  // 先在別的地方練習過，真的要記之前清掉。已經公開的路線留著。
+  $('wipe').addEventListener('click', (e) => twice(e.target, `${amount()}都刪掉？再按一次`, () => {
+    const mine = ['places', 'ways', 'photos'].flatMap((kind) => Object.keys(map[kind]).filter((id) => !ROUTES[kind]?.[id]));
+    map = window.claude ? discard(map, mine) : merge(ROUTES, noMap()); // 雲端也有一份的，要留下刪掉的紀錄
+    ([rec, log, copied, riding, trip] = [null, [], null, false, {}]);
+    keep();
+    scrollTo(0, 0);
+  }));
 
   /* ---------- 切換頁面、存檔、啟動 ---------- */
 
@@ -526,6 +609,7 @@
     renderVisit();
     openCalls();
     renderRecord();
+    shelf.all().then((kept) => { pictures = { ...kept, ...pictures }; renderVisit(); renderRecord(); }, () => {});
     push = syncRoutes({ mine: () => map, report, receive: (theirs) => {
       if (!hasNews(theirs, map)) return;
       map = merge(map, theirs);
@@ -535,7 +619,7 @@
       renderRecord();
     } });
     setInterval(renderVisit, 30000);
-    addEventListener('visibilitychange', () => { if (!document.hidden) renderVisit(); });
+    addEventListener('visibilitychange', () => { if (!document.hidden) { broken.clear(); renderVisit(); storePhotos(); } });
   }
   if (hot?.ready) hot.ready(start); else start(hot?.data);
 }

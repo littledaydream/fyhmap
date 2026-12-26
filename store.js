@@ -7,6 +7,35 @@ function save(name, value) {
   } catch { /* 瀏覽器不給存就只留在記憶體 */ }
 }
 
+// 照片太大，localStorage 放不下，改放 IndexedDB。存的是 data: 網址，拿出來就能顯示。
+// 每次都重新打開：iPhone 鎖過螢幕之後，之前打開的常常已經斷線。
+const shelf = (() => {
+  const open = () => new Promise((resolve, reject) => {
+    const request = indexedDB.open('fyhmap', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('photos');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  async function use(mode, work) {
+    const base = await open();
+    try {
+      return await new Promise((resolve, reject) => {
+        const deal = base.transaction('photos', mode), result = work(deal.objectStore('photos'));
+        deal.oncomplete = () => resolve(result); // 等真的寫進去才算數
+        deal.onabort = deal.onerror = () => reject(deal.error);
+      });
+    } finally { base.close(); }
+  }
+  return {
+    async all() {
+      const { ids, data } = await use('readonly', (photos) => ({ ids: photos.getAllKeys(), data: photos.getAll() }));
+      return Object.fromEntries(ids.result.map((id, i) => [id, data.result[i]]));
+    },
+    put: (id, data) => use('readwrite', (photos) => { photos.put(data, id); }),
+    drop: (ids) => use('readwrite', (photos) => { for (const id of ids) photos.delete(id); }),
+  };
+})();
+
 // mine() 給目前的路線，receive(路線) 收到雲端的路線，report(狀態) 更新畫面上的存檔說明。
 // 回傳 push()：路線有變動時呼叫，一次只送一份，沒變就不送。
 function syncRoutes({ mine, receive, report }) {

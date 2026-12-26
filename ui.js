@@ -18,11 +18,21 @@ const radios = (name, choices, first) => `<div class="chips">${choices.map(([val
 const radio = (name) => document.querySelector(`input[name="${name}"]:checked`).value;
 const shiftRadios = (name) => radios(name, Object.entries(HOSPITAL.shifts).map(([id, shift]) => [id, shift.name]), shiftNow(Date.now()));
 
-// 要按兩次才算數的按鈕。
+// 存成檔案。在 Claude 裡要用它的下載功能。
+async function saveFile(filename, type, data) {
+  const downloads = await window.claude?.use?.('downloads');
+  if (downloads) return downloads.save({ filename, data });
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  Object.assign(document.createElement('a'), { href: url, download: filename }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000); // 手機會先問要不要下載
+}
+
+// 要按兩次才算數的按鈕。連點兩下只算一次。
 function twice(button, question, action) {
   const label = button.dataset.label ?? button.textContent, calm = () => { delete button.dataset.label; button.textContent = label; };
-  if (button.dataset.label) { calm(); return action(); }
+  if (button.dataset.label) { if (Date.now() - button.dataset.since < 400) return; calm(); return action(); }
   button.dataset.label = label;
+  button.dataset.since = Date.now();
   button.textContent = question;
   setTimeout(calm, 4000);
 }

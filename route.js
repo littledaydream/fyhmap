@@ -1,6 +1,7 @@
 // 路線圖和找路。不需要平面圖，也不需要電子羅盤，只要有人走過一趟。
 // places：{ 編號: { name, floor } }。ways：{ 編號: { a, b, out, in, sec, by } }，從 a 走到 b。
 // out 是離開 a 時面向的角度，in 是抵達 b 時面向的角度；0 是起點的正前方，順時針為正。
+// photos：{ 編號: { at, facing } }，站在 at、面向 facing 時拍的現場照片。
 const STAIRS_COST = 300; // 有電梯或手扶梯時，不帶病人走樓梯
 
 const SIDES = {
@@ -36,6 +37,14 @@ const exits = (map, id) => Object.values(map.ways).flatMap((way) => {
 function facingOut(map, id) {
   const ways = exits(map, id);
   return ways.length === 1 ? ways[0].out : null;
+}
+
+// 站在 id、面向 heading 時會看到的現場照片，同一邊有好幾張就用最新的。heading 是 null 就隨便一張。
+function photoAt(map, id, heading) {
+  const [hit] = Object.entries(map.photos ?? {})
+    .filter(([, photo]) => photo.at === id && (heading === null || turn(heading, photo.facing) === 0))
+    .sort(([, a], [, b]) => b.t - a.t);
+  return hit ? { id: hit[0], ...hit[1] } : null;
 }
 
 // 花最少時間的路（Dijkstra）。走不到就回傳 null。

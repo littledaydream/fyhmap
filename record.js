@@ -1,6 +1,6 @@
-// 記路線：走一趟，每一段按兩下（往哪邊、走到哪裡），路線圖就長出來。
-// rec 是記錄的人：{ at, heading }。走在路上時多一個 leg；回到記過的地方、要確認方向時多一個 ask。
-const noMap = () => ({ places: {}, ways: {}, gone: {} });
+// 記路線：走一趟，每一段按兩下（往哪邊、走到哪裡），路線圖就長出來。站在每個地方還可以拍一張照片。
+// rec 是記錄的人：{ at, heading }。走在路上時多一個 leg；回到記過的地方、要確認方向時多一個 ask；在這裡拍了照片時多一個 shot。
+const noMap = () => ({ places: {}, ways: {}, photos: {}, gone: {} });
 
 const write = (map, kind, id, value, now) => ({ ...map, [kind]: { ...map[kind], [id]: { ...value, t: now } } });
 const newId = (kind, now) => kind + now.toString(36);
@@ -59,27 +59,41 @@ function jump(map, rec, id) {
 // 直接站到某個地方，不知道面向哪裡（隔一段時間再接著記，或畫面上的方向跟現場不合）。
 const stand = (map, id) => (exits(map, id).length ? ask(map, id) : { map, rec: { at: id, heading: 0 }, added: [] });
 
+// 在現在站的地方拍了一張，拍的是正面向的那一邊。同一邊重拍就換掉舊的。
+function shoot(map, rec, now) {
+  const old = photoAt(map, rec.at, rec.heading), id = newId('i', now);
+  return { map: write(old ? discard(map, [old.id]) : map, 'photos', id, { at: rec.at, facing: rec.heading }, now), id };
+}
+
+// 少了一端的路、地點已經不在的照片，都不留。
+const whole = ({ places, ways, photos, gone }) => ({
+  places, gone,
+  ways: Object.fromEntries(Object.entries(ways).filter(([, way]) => places[way.a] && places[way.b])),
+  photos: Object.fromEntries(Object.entries(photos).filter(([, photo]) => places[photo.at])),
+});
+
 // 刪掉的編號留在 gone，別的裝置同步時才不會又加回來。
 function discard(map, ids) {
-  const keep = (items) => Object.fromEntries(Object.entries(items).filter(([id]) => !ids.includes(id)));
-  return { places: keep(map.places), ways: keep(map.ways), gone: { ...map.gone, ...Object.fromEntries(ids.map((id) => [id, true])) } };
+  const keep = (items = {}) => Object.fromEntries(Object.entries(items).filter(([id]) => !ids.includes(id)));
+  return whole({ places: keep(map.places), ways: keep(map.ways), photos: keep(map.photos), gone: { ...map.gone, ...Object.fromEntries(ids.map((id) => [id, true])) } });
 }
 
 const waysAt = (map, id) => Object.keys(map.ways).filter((way) => map.ways[way].a === id || map.ways[way].b === id);
 const removePlace = (map, id) => discard(map, [id, ...waysAt(map, id)]);
 const renamePlace = (map, id, name, now) => write(map, 'places', id, { ...map.places[id], name }, now);
 
-// 合併兩份路線：每一筆取比較新的，刪掉的不再出現，少了一端的路也拿掉。
+// 合併兩份路線：每一筆取比較新的，刪掉的不再出現。以前記的沒有 photos。
 function merge(one, two) {
   const gone = { ...one.gone, ...two.gone };
-  const newest = (kind) => Object.fromEntries([...new Set([...Object.keys(one[kind]), ...Object.keys(two[kind])])]
-    .filter((id) => !gone[id])
-    .map((id) => { const a = one[kind][id], b = two[kind][id]; return [id, !a || b?.t > a.t ? b : a]; }));
-  const places = newest('places');
-  const ways = Object.fromEntries(Object.entries(newest('ways')).filter(([, way]) => places[way.a] && places[way.b]));
-  return { places, ways, gone };
+  const newest = (kind) => {
+    const mine = one[kind] ?? {}, theirs = two[kind] ?? {};
+    return Object.fromEntries([...new Set([...Object.keys(mine), ...Object.keys(theirs)])]
+      .filter((id) => !gone[id])
+      .map((id) => { const a = mine[id], b = theirs[id]; return [id, !a || b?.t > a.t ? b : a]; }));
+  };
+  return whole({ places: newest('places'), ways: newest('ways'), photos: newest('photos'), gone });
 }
 
 // mine 裡有 theirs 還沒收到的東西。
-const hasNews = (mine, theirs) => ['places', 'ways'].some((kind) => Object.entries(mine[kind]).some(([id, item]) => !(theirs[kind][id]?.t >= item.t)))
+const hasNews = (mine, theirs) => ['places', 'ways', 'photos'].some((kind) => Object.entries(mine[kind] ?? {}).some(([id, item]) => !(theirs[kind]?.[id]?.t >= item.t)))
   || Object.keys(mine.gone).some((id) => !theirs.gone[id]);

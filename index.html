@@ -82,6 +82,7 @@
         <p id="detail"></p>
         <label id="rxBox" for="rxMine">領藥號<input id="rxMine" inputmode="numeric" maxlength="5" autocomplete="off"></label>
         <button type="button" class="main" id="act"></button>
+        <figure id="ahead" hidden><figcaption>到了會看到</figcaption><div id="aheadShot"></div></figure>
         <ol id="then"></ol>
         <button type="button" id="skip"></button>
         <label id="whereBox" for="where">你在<select id="where"></select></label>
@@ -182,6 +183,10 @@
       <div id="example"><p class="note">記完會像這樣（範例，不是真的位置）</p></div>
     </form>
 
+    <div id="shootBox" hidden>
+      <figure id="shotNow"></figure>
+      <label class="main shoot" id="shootLabel" for="shoot"><svg viewBox="0 0 32 26" aria-hidden="true"><path d="M3 6h6l3-4h8l3 4h6v18H3z"/><circle cx="16" cy="14.5" r="5.5"/></svg><span id="shootText"></span><input type="file" id="shoot" accept="image/*" capture="environment"></label>
+    </div>
     <div id="pad" role="group" aria-label="方向"></div>
 
     <form class="fields" id="ride" autocomplete="off">
@@ -193,6 +198,7 @@
     </form>
 
     <div class="fields" id="reach">
+      <div id="preview" hidden><figure id="shotArrow"></figure><p>病人會看到這樣。箭頭不對，就按「按錯了，重選方向」。</p></div>
       <div class="chips" id="names"></div>
       <form class="inline" id="recName" autocomplete="off"><input id="placeName" maxlength="20" placeholder="或自己寫，例如「飲水機旁」" aria-label="這裡的名字" required><button>到了</button></form>
       <button type="button" id="reachUndo">按錯了，重選方向</button>
@@ -219,6 +225,7 @@
         <summary>改名或刪除地點</summary>
         <ul id="places"></ul>
       </details>
+      <button type="button" id="wipe">全部刪掉，重新記</button>
     </section>
   </aside>
 </main>
@@ -233,6 +240,7 @@
 <script src="scene.js"></script>
 <script src="sketch.js"></script>
 <script src="store.js"></script>
+<script src="photos.js"></script>
 <script src="sample.js"></script>
 <script src="qr.js"></script>
 <script src="ui.js"></script>

@@ -195,13 +195,18 @@ function view(v, map, now) {
     const gap = needLift ? '記過的路要走樓梯或手扶梯，電梯在哪裡請問服務台。' : spot && !v.at ? '選一下你在哪裡，就會有左右轉。' : '這段路還沒有左右轉的資料，先照現場指標走。';
     return { ...base, phase: 'go', title, why, big, detail, act: '我到了', gap, unrecorded: !needLift && !(spot && !v.at) };
   }
-  const moves = movesOf(map, path, v.heading), said = moves.map((move, i) => sayMove(map, move, i === moves.length - 1));
+  // 不知道他面向哪裡時，有照片就請他先轉到跟照片一樣的方向，這樣也說得出左右轉。
+  const shot = photoAt(map, v.at, v.heading ?? path[0].out) ?? (v.heading === null ? photoAt(map, v.at, null) : null);
+  const moves = movesOf(map, path, v.heading ?? shot?.facing ?? null), said = moves.map((move, i) => sayMove(map, move, i === moves.length - 1));
   const goal = map.places[spot].name, isRoom = ['checkin', 'visit', 'review'].includes(step.kind);
   if (isRoom && !mentions(goal, `${roomOf(v, step)}診`)) said.at(-1).detail = spaced(`走到${goal}，再找${roomOf(v, step)} 診。`); // 只記到整區
+  if (shot && v.heading === null) said[0].detail = `先轉到跟照片一樣的方向。${said[0].detail}`;
   const minutes = Math.ceil(moves.reduce((sum, move) => sum + move.sec, 0) / 60);
   return {
     ...base, phase: 'go', title, why, moves, place: `${base.place}，走路約 ${minutes} 分鐘`, big: said[0].label, detail: said[0].detail, then: said.slice(1),
     act: spaced(`我到${sayName(map.places[moves[0].to])}了`), goal,
+    photo: shot?.id, ahead: photoAt(map, moves[0].to, moves[0].in)?.id, // 現在看到的、到了會看到的
+    album: Object.keys(map.photos ?? {}).filter((id) => path.some((leg) => [leg.from, leg.to].includes(map.photos[id].at))), // 整段路的照片，先載好，電梯裡常常沒有訊號
   };
 }
 
