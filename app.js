@@ -306,6 +306,7 @@
     ({ map, rec } = result);
     riding = false;
     keep();
+    scrollTo(0, 0); // 下一個問題寫在最上面
   }
   function undo() {
     const last = log.pop();
@@ -314,6 +315,7 @@
     rec = last.rec;
     riding = false;
     keep();
+    scrollTo(0, 0);
   }
 
   // 每個方向的按鈕寫上那一邊已經記過的地點，方向對不對一看就知道。
@@ -346,7 +348,7 @@
     const missing = WANTED.filter((name) => !has(name));
     if (!rec) {
       put('recTitle', places.length ? '接著記路線' : '走一趟，把路線記下來');
-      put('recText', `在醫院裡實際走一次。每到一個轉彎或地點按兩下：往哪邊走、走到哪裡。${places.length ? '' : '第一次先走一段就好，例如大門到 E 區。'}`);
+      put('recText', `在醫院裡實際走一次。按往哪邊走，走到下一個轉彎或地點，再按它的名字，一直重複。${places.length ? '' : '第一次先走一段就好，例如大門到 E 區。'}`);
     } else if (rec.ask) {
       const { near, by } = rec.ask, { name, floor } = map.places[near];
       put('recTitle', spaced(`${by ? `往 ${floorName(floor)}的${by}` : name}在哪一邊？`));
@@ -388,14 +390,16 @@
   // 記了幾段、存到哪裡、要不要自己複製，放在最上面，走的時候一直看得到。
   function renderSaved() {
     const text = JSON.stringify(map), count = Object.keys(map.ways).length, taken = copied === text, cloud = savedAs === 'synced';
+    const halfway = Boolean(rec?.leg || rec?.ask?.way); // 走到一半，這一段還不在 map 裡，現在複製會漏掉
     $('savedBar').hidden = !count || !hasNews(map, ROUTES); // 已經放進 routes.js 的不用再交一次
-    put('saved', taken ? '已複製。\n到 Claude 的對話貼上，再送出。'
+    put('saved', halfway ? `已記 ${count} 段，這一段還沒。\n照下面按完，才會記進去。`
+      : taken ? '已複製。\n到 Claude 的對話貼上，再送出。'
       : cloud ? `已記 ${count} 段，已存到雲端。`
       : savedAs === 'failed' ? `已記 ${count} 段，還沒存到雲端，\n連上網路會再試。`
       : `已記 ${count} 段，只在這支手機。\n記完按複製，貼給 Claude。`);
-    $('copy').hidden = cloud;
+    $('copy').hidden = cloud || halfway;
     put('copy', taken ? '再複製' : '複製路線');
-    if ($('copyText').value !== text) $('copyBox').hidden = true; // 又記了新的，攤開的那份就舊了
+    if (halfway || $('copyText').value !== text) $('copyBox').hidden = true; // 又記了新的，攤開的那份就舊了
   }
 
   // 有些瀏覽器不讓網頁直接複製：先改用選取文字的老方法，再不行就把文字攤開，讓他自己複製。
@@ -447,7 +451,7 @@
     const { pad } = e.target.closest('button')?.dataset ?? {};
     if (pad === undefined) return;
     if (pad === 'undo') return undo();
-    if (pad === 'ride') { riding = true; return renderRecord(); }
+    if (pad === 'ride') { riding = true; renderRecord(); return scrollTo(0, 0); }
     record(rec.ask ? answer(map, rec, Number(pad), Date.now()) : leave(map, rec, Number(pad), Date.now()));
   });
   $('ride').addEventListener('submit', (e) => {
