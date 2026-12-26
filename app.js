@@ -362,7 +362,7 @@
       put('recText', `${by ? `出了${by}` : '走到下一個轉彎或地點'}，站在那裡點它的名字。名字之後可以改。`);
     } else {
       put('recTitle', spaced(`你在${here.name}`));
-      put('recText', riding ? '選好再出發，到了再按地名。' : '面向你剛才走的方向，接下來往哪邊走？');
+      put('recText', riding ? '選好再出發，到了再按地名。' : `${places.length < 2 ? '面向裡面' : '面向你剛才走的方向'}，接下來往哪邊走？`);
     }
 
     $('recStart').hidden = Boolean(rec);
